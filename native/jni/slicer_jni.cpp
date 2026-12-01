@@ -17,7 +17,7 @@
 #include <vector>
 
 #include <libslic3r/libslic3r.h>
-#include <libslic3r/libslic3r_version.h>
+#include "libslic3r_version.h"
 #include <libslic3r/BoundingBox.hpp>
 #include <libslic3r/BuildVolume.hpp>
 #include <libslic3r/Config.hpp>
