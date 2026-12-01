@@ -24,9 +24,6 @@ must_change "$D/+MPFR/MPFR.cmake" 's#https://www.mpfr.org/mpfr-4.2.1/mpfr-4.2.1.
 must_change "$D/+PNG/PNG.cmake" 's#^if (MSVC OR APPLE)#if (MSVC OR APPLE OR ANDROID)#' "build libpng"
 must_change "$D/+PNG/PNG.cmake" '0,/^    if (APPLE)$/s//    if (APPLE OR ANDROID)/' "libpng without NEON"
 
-# oneTBB: do not turn warnings of the newer NDK clang into errors.
-must_change "$D/+TBB/TBB.cmake" 's#-DTBB_TEST=OFF#-DTBB_TEST=OFF\n        -DTBB_STRICT=OFF#' "TBB non-strict"
-
 # OpenVDB: skip the vdb_print tool (needs libatomic on ARM).
 must_change "$D/+OpenVDB/OpenVDB.cmake" 's#if (${CMAKE_SYSTEM_PROCESSOR} MATCHES "arm" OR#if (ANDROID OR ${CMAKE_SYSTEM_PROCESSOR} MATCHES "arm" OR#' "OpenVDB without vdb_print"
 
