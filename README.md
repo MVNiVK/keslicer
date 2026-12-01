@@ -49,11 +49,18 @@ přes *Creality Helper Script*. Bez Moonrakeru ulož G-code na USB flash disk a 
 
 ## Profil tiskárny
 
-Ender 3 V3 KE v PrusaSliceru 2.9 oficiální profil nemá, proto je v aplikaci vlastní
-(`app/src/main/java/cz/keslicer/profile/PrintProfile.kt`):
-plocha 220 × 220 × 240 mm, tryska 0,4 mm, Klipper, relativní E, start G-code s nahřátím, homingem
-a čisticí čárou (bez závislosti na makrech Creality OS). Vše jde přepsat v sekci *Expert*.
-**První tisk sleduj** a případně dolaď Z-offset na tiskárně.
+Profil vychází z **oficiálního profilu Creality** pro Ender-3 V3 KE (tryska 0,4 mm), který Creality dodává
+do OrcaSlicer / Creality Print (PrusaSlicer 2.9 ho nemá). Převzato a převedeno do formátu PrusaSliceru:
+
+- tiskárna: plocha 220 × 220 × 245 mm, Klipper, limity os (8000 mm/s², 500 mm/s), retrakce 0,5 mm / 30 mm/s,
+  z-hop 0,2 mm, wipe, oficiální start a end G-code (makro PRINTER_PARAM, automatické vyrovnání podložky 5×5,
+  čisticí čára) a EXCLUDE_OBJECT,
+- tisk „Standard“: šířky čar, rychlosti (stěny 200/300, výplň 300, cesty 400 mm/s), zrychlení, 4 horní/spodní vrstvy,
+  kompenzace sloní nohy,
+- materiály PLA, PETG, TPU, ABS, ASA: teploty, ventilátor, max. průtok, průtokový koeficient, retrakce TPU.
+
+Profily „Kvalita“ a „Rychlý“ jsou odvozené úpravy, oficiální je jen „Standard“. Náhledové obrázky pro displej
+tiskárny (thumbnails) zatím aplikace negeneruje. Vše jde přepsat v sekci *Expert*.
 
 ## Struktura projektu
 

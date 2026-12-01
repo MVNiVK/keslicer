@@ -219,7 +219,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun slice() {
         val m = model ?: run { message = "Nejdřív importuj model."; return }
         if (!engineAvailable) { message = "Slicovací jádro není k dispozici."; return }
-        if (!m.fits) message = "Pozor: model přesahuje tiskovou plochu 220 × 220 × 240 mm."
+        if (!m.fits) message = "Pozor: model přesahuje tiskovou plochu 220 × 220 × 245 mm."
         sliceJob?.cancel()
         screen = Screen.Slicing
         sliceProgress = 0

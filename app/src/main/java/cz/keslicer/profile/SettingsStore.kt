@@ -10,6 +10,11 @@ class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("keslicer", Context.MODE_PRIVATE)
 
     fun load(): PrintSettings {
+        // Profile version 2 = values from the official Creality profile; older saved settings are reset.
+        if (prefs.getInt("profileVersion", 1) < PROFILE_VERSION) {
+            prefs.edit().remove("settings").putInt("profileVersion", PROFILE_VERSION).apply()
+            return PrintSettings()
+        }
         val json = prefs.getString("settings", null) ?: return PrintSettings()
         return runCatching { fromJson(JSONObject(json)) }.getOrDefault(PrintSettings())
     }
@@ -97,5 +102,7 @@ class SettingsStore(context: Context) {
     private inline fun <reified E : Enum<E>> enumOr(name: String, default: E): E =
         enumValues<E>().firstOrNull { it.name == name } ?: default
 }
+
+private const val PROFILE_VERSION = 2
 
 data class RecentProject(val name: String, val path: String, val time: Long, val summary: String)

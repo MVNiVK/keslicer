@@ -111,7 +111,7 @@ fun HomeScreen(vm: AppViewModel) {
                 Text("Klipper", fontSize = 12.sp, color = C.Muted)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Plocha", "220×220×240", modifier = Modifier.weight(1f))
+                StatTile("Plocha", "220×220×245", modifier = Modifier.weight(1f))
                 StatTile("Tryska", "0,4 mm", modifier = Modifier.weight(1f))
             }
             if (vm.engineAvailable) {
