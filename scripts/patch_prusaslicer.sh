@@ -17,7 +17,7 @@ must_change() { # file, sed-expression, description
 
 # GMP / MPFR: download from the GNU mirror (gmplib.org often refuses CI downloads), no hand-written asm.
 must_change "$D/+GMP/GMP.cmake"   's#https://gmplib.org/download/gmp/gmp-6.2.1.tar.bz2#https://ftp.gnu.org/gnu/gmp/gmp-6.2.1.tar.bz2#' "GMP mirror"
-must_change "$D/+GMP/GMP.cmake"   's#--enable-cxx=yes#--enable-cxx=yes --disable-assembly#' "GMP without assembly"
+must_change "$D/+GMP/GMP.cmake"   's#--enable-cxx=yes#--enable-cxx=no --disable-assembly#' "GMP without C++ and assembly"
 must_change "$D/+MPFR/MPFR.cmake" 's#https://www.mpfr.org/mpfr-4.2.1/mpfr-4.2.1.tar.bz2#https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.1.tar.bz2#' "MPFR mirror"
 
 # libpng is not part of the Android NDK – build it like on Windows/macOS, without NEON.
