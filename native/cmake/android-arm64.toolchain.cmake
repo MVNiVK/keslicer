@@ -23,7 +23,5 @@ if (DEFINED ENV{KESLICER_DEPS_PREFIX})
     list(APPEND CMAKE_FIND_ROOT_PATH "$ENV{KESLICER_DEPS_PREFIX}")
 endif ()
 
-# No Fortran for Android (Eigen's tests would otherwise pick up the host gfortran),
-# and no test suites of the dependencies.
-set(CMAKE_Fortran_COMPILER "CMAKE_Fortran_COMPILER-NOTFOUND")
+# No test suites of the dependencies.
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)

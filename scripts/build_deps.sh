@@ -17,6 +17,9 @@ export CC="$TC/aarch64-linux-android$API-clang"
 export CXX="$TC/aarch64-linux-android$API-clang++"
 export AR="$TC/llvm-ar" RANLIB="$TC/llvm-ranlib" NM="$TC/llvm-nm" STRIP="$TC/llvm-strip" LD="$TC/ld.lld"
 
+# Eigen probes for a Fortran compiler and would pick the host gfortran – point it nowhere.
+export FC=/nonexistent/gfortran
+
 # GUI, networking and STEP libraries are not needed on Android.
 EXCLUDES="wxWidgets|GLEW|OpenCSG|CURL|OpenSSL|OCCT|Catch2"
 
