@@ -1,0 +1,105 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  # Fast check (~5 min): compiles the Android app without the slicing core.
+  # The resulting APK runs, but shows "Bez jádra" and cannot slice.
+  app-only:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make scripts executable (lost when uploading through the GitHub web)
+        run: chmod +x gradlew scripts/*.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build app (without native core)
+        run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KESlicer-UI-only-debug
+          path: app/build/outputs/apk/debug/*.apk
+
+  # Full build: PrusaSlicer dependencies + libslic3r for Android arm64 + APK.
+  # The first run takes 2–3 hours, later runs reuse the cached dependencies.
+  full:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      NDK_VERSION: 27.2.12479018
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make scripts executable (lost when uploading through the GitHub web)
+        run: chmod +x gradlew scripts/*.sh
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build autoconf automake libtool texinfo m4 pkg-config
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Android NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Fetch PrusaSlicer sources
+        run: scripts/fetch_prusaslicer.sh
+
+      - name: Restore cached dependencies
+        id: deps-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build/deps-install
+          key: deps-${{ env.NDK_VERSION }}-${{ hashFiles('PRUSASLICER_VERSION', 'scripts/patch_prusaslicer.sh', 'scripts/build_deps.sh', 'native/cmake/android-arm64.toolchain.cmake') }}
+
+      - name: Build dependencies (Boost, TBB, CGAL, OpenVDB, z3, ...)
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        run: scripts/build_deps.sh
+
+      - name: Save dependencies to cache
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/deps-install
+          key: ${{ steps.deps-cache.outputs.cache-primary-key }}
+
+      - name: Build libslic3r + JNI (libkeslicer.so)
+        run: scripts/build_native.sh
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        run: ./gradlew --no-daemon assembleRelease
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KESlicer-release
+          path: app/build/outputs/apk/release/*.apk
+
+      - name: Upload native build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-logs
+          path: |
+            build/deps/CMakeCache.txt
+            build/deps/builds/*/CMakeFiles/CMakeConfigureLog.yaml
+            build/native/CMakeCache.txt
+            build/native/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: ignore
