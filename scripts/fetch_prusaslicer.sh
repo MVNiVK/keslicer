@@ -10,4 +10,5 @@ if [ ! -f "$DEST/src/libslic3r/Print.cpp" ]; then
     git clone --depth 1 --branch "$PS_TAG" https://github.com/prusa3d/PrusaSlicer.git "$DEST"
 fi
 "$ROOT/scripts/patch_prusaslicer.sh" "$DEST"
+"$ROOT/scripts/patch_sources.sh" "$DEST"
 echo "PrusaSlicer $PS_TAG ready in $DEST"
