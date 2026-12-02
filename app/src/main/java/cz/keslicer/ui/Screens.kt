@@ -29,12 +29,10 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -66,7 +64,7 @@ import cz.keslicer.AppViewModel
 import cz.keslicer.Screen
 import cz.keslicer.Transform
 import cz.keslicer.gcode.Feature
-import cz.keslicer.profile.EnderV3KE
+import cz.keslicer.profile.PrinterProfile
 import cz.keslicer.profile.InfillPattern
 import cz.keslicer.profile.Material
 import cz.keslicer.profile.SeamPosition
@@ -105,23 +103,13 @@ fun HomeScreen(vm: AppViewModel) {
             Text("STL · 3MF · OBJ · AMF", fontSize = 13.sp, color = C.Muted)
         }
 
-        Panel {
+        SectionTitle("Tiskárna")
+        PrinterCard(vm, vm.printer, selected = false) { vm.screen = Screen.Printers }
+        if (!vm.engineAvailable) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(EnderV3KE.NAME, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                Text("Klipper", fontSize = 12.sp, color = C.Muted)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Plocha", "220×220×245", modifier = Modifier.weight(1f))
-                StatTile("Tryska", "0,4 mm", modifier = Modifier.weight(1f))
-            }
-            if (vm.engineAvailable) {
-                Text("Slicovací jádro: ${vm.engineVersion}", fontSize = 12.sp, color = C.Muted)
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Warning, null, tint = C.Danger, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Slicovací jádro chybí: ${vm.engineError}", fontSize = 12.sp, color = C.Danger)
-                }
+                Icon(Icons.Filled.Warning, null, tint = C.Danger, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Slicovací jádro chybí: ${vm.engineError}", fontSize = 12.sp, color = C.Danger)
             }
         }
 
@@ -172,7 +160,7 @@ fun PrepareScreen(vm: AppViewModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().height(340.dp).background(C.Viewport)) {
-            Scene3D(vm.mesh, vm.meshVersion, Modifier.fillMaxSize(), outOfBed = !m.fits)
+            Scene3D(vm.bedSpec(), vm.printer.id, vm.mesh, vm.meshVersion, Modifier.fillMaxSize(), outOfBed = !m.fits)
             Text(
                 "%.1f × %.1f × %.1f mm".format(Locale("cs", "CZ"), m.sizeX, m.sizeY, m.sizeZ),
                 fontSize = 12.sp, color = C.TextDim,
@@ -265,8 +253,10 @@ fun SettingsScreen(vm: AppViewModel) {
     ) {
         SectionTitle("Materiál")
         Panel {
-            Segmented(Material.entries, s.material, { it.label }) { m -> upd { it.withMaterial(m) } }
+            val mats = Material.entries.filter { vm.printer.materials.isEmpty() || it in vm.printer.materials }
+            Segmented(mats, s.material, { it.label }) { m -> vm.selectMaterial(m) }
             Text(s.material.note, fontSize = 12.sp, color = C.Muted)
+            Text("Profil výrobce: ${vm.printer.preset(s.material).profile}", fontSize = 12.sp, color = C.Muted)
             Stepper("Tryska – 1. vrstva", s.nozzleFirst, 170..300, " °C") { v -> upd { it.copy(nozzleFirst = v) } }
             Stepper("Tryska", s.nozzle, 170..300, " °C") { v -> upd { it.copy(nozzle = v) } }
             Stepper("Podložka – 1. vrstva", s.bedFirst, 0..110, " °C") { v -> upd { it.copy(bedFirst = v) } }
@@ -400,7 +390,7 @@ fun PreviewScreen(vm: AppViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().height(340.dp).background(C.Viewport)) {
             Scene3D(
-                vm.mesh, vm.meshVersion, Modifier.fillMaxSize(),
+                vm.bedSpec(), vm.printer.id, vm.mesh, vm.meshVersion, Modifier.fillMaxSize(),
                 toolpaths = tp, showToolpaths = true, showMesh = false,
                 maxLayer = (layer - 1).coerceAtLeast(0), singleLayer = single,
             )
@@ -469,7 +459,6 @@ fun ExportScreen(vm: AppViewModel) {
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-gcode")) { uri ->
         if (uri != null) vm.saveGcodeTo(uri)
     }
-    var host by remember { mutableStateOf(vm.settings.printerHost) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -497,32 +486,17 @@ fun ExportScreen(vm: AppViewModel) {
         PrimaryButton("Uložit G-code (USB, Stažené…)", onClick = { saver.launch(r.gcode.name) }, icon = Icons.Filled.Download)
         SecondaryButton("Sdílet", onClick = { vm.shareIntent()?.let { context.startActivity(it) } }, icon = Icons.Filled.Share)
 
-        SectionTitle("Odeslat do tiskárny přes Wi-Fi")
         Panel {
+            Text("Jak tisknout", fontWeight = FontWeight.SemiBold)
             Text(
-                "Funguje s Moonrakerem (Fluidd / Mainsail) na KE – např. po instalaci přes Creality Helper Script. Zadej IP adresu tiskárny z jejího displeje.",
-                fontSize = 12.sp, color = C.Muted,
+                if (vm.printer.brand == "Bambu Lab")
+                    "Ulož G-code na microSD kartu tiskárny a spusť tisk z jejího displeje. Tiskne se z filamentu, který je zrovna zavedený."
+                else
+                    "Ulož G-code na USB flash disk nebo kartu (k telefonu přes OTG redukci) a spusť tisk z displeje tiskárny.",
+                fontSize = 13.sp, color = C.TextDim,
             )
-            OutlinedTextField(
-                value = host, onValueChange = { host = it },
-                label = { Text("IP adresa tiskárny") }, singleLine = true,
-                placeholder = { Text("192.168.1.42") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton("Nahrát", onClick = {
-                    vm.setPrinterHost(host); vm.sendToPrinter(false)
-                }, modifier = Modifier.weight(1f), icon = Icons.Filled.Wifi)
-                SecondaryButton("Nahrát a tisknout", onClick = {
-                    vm.setPrinterHost(host); vm.sendToPrinter(true)
-                }, modifier = Modifier.weight(1f), icon = Icons.Filled.Print)
-            }
+            Text("G-code je připravený pro ${vm.printer.name}. Na jinou tiskárnu ho neposílej.", fontSize = 12.sp, color = C.Muted)
         }
-        Text(
-            "Bez Moonrakeru: ulož G-code na USB flash disk (přes OTG redukci) a spusť tisk z displeje tiskárny.",
-            fontSize = 12.sp, color = C.Muted,
-        )
     }
 }
 

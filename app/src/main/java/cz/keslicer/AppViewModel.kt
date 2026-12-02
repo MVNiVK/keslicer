@@ -13,8 +13,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cz.keslicer.engine.NativeSlicer
 import cz.keslicer.gcode.Toolpaths
-import cz.keslicer.printer.Moonraker
-import cz.keslicer.profile.EnderV3KE
+import cz.keslicer.profile.Material
+import cz.keslicer.render.BedSpec
+import cz.keslicer.profile.PrinterProfile
+import cz.keslicer.profile.PrinterRepository
 import cz.keslicer.profile.PrintSettings
 import cz.keslicer.profile.RecentProject
 import cz.keslicer.profile.SettingsStore
@@ -29,7 +31,7 @@ import org.json.JSONObject
 import java.io.File
 import java.text.Normalizer
 
-enum class Screen { Home, Prepare, Settings, Slicing, Preview, Export }
+enum class Screen { Home, Printers, Prepare, Settings, Slicing, Preview, Export }
 
 data class ModelInfo(
     val name: String,
@@ -55,11 +57,15 @@ data class SliceResult(
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val store = SettingsStore(app)
+    val printerRepo = PrinterRepository(app)
     private val modelsDir = File(app.filesDir, "models").apply { mkdirs() }
     private val gcodeDir = File(app.filesDir, "gcode").apply { mkdirs() }
 
     var screen by mutableStateOf(Screen.Home)
-    var settings by mutableStateOf(store.load())
+    private val savedSettings = store.load()
+    var printer by mutableStateOf(printerRepo.byId(savedSettings?.printerId))
+        private set
+    var settings by mutableStateOf(savedSettings ?: PrintSettings().withPrinter(printer))
         private set
     var recent by mutableStateOf(store.recent())
         private set
@@ -95,8 +101,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (engineAvailable) {
             val res = File(app.filesDir, "resources").apply { mkdirs() }
             NativeSlicer.nativeInit(app.filesDir.absolutePath, app.cacheDir.absolutePath, res.absolutePath)
-            NativeSlicer.nativeSetBed(EnderV3KE.BED_X, EnderV3KE.BED_Y, EnderV3KE.MAX_HEIGHT)
+            applyBed(printer)
         }
+        if (settings.printerId != printer.id) {
+            settings = settings.withPrinter(printer)
+            store.save(settings)
+        }
+    }
+
+    private fun applyBed(p: PrinterProfile) {
+        NativeSlicer.nativeSetBed(p.bedMinX, p.bedMinY, p.bedMaxX, p.bedMaxY, p.maxHeight)
     }
 
     fun toast(msg: String) { message = msg }
@@ -111,10 +125,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         invalidateResult()
     }
 
-    /** Printer address does not influence the G-code, so the sliced result stays valid. */
-    fun setPrinterHost(host: String) {
-        settings = settings.copy(printerHost = host.trim())
-        store.save(settings)
+    private val bedCache = HashMap<String, BedSpec>()
+
+    /** Bed of the selected printer for the 3D view (model + texture from the vendor profile). */
+    fun bedSpec(p: PrinterProfile = printer): BedSpec = bedCache.getOrPut(p.id) {
+        BedSpec(
+            p.bedMinX.toFloat(), p.bedMinY.toFloat(), p.bedMaxX.toFloat(), p.bedMaxY.toFloat(),
+            printerRepo.loadBedMesh(p), printerRepo.loadBitmap(p.bedTexture), p.bedTextureRect,
+        )
+    }
+
+    fun selectMaterial(m: Material) = updateSettings { it.withMaterial(m, printer) }
+
+    fun selectPrinter(p: PrinterProfile) {
+        if (p.id != printer.id) {
+            printer = p
+            updateSettings { it.withPrinter(p) }
+            if (engineAvailable) {
+                applyBed(p)
+                // re-centre the loaded model on the new bed
+                if (model != null) applyTransform(transform)
+            }
+            message = "Vybraná tiskárna: ${p.name}"
+        }
+        screen = if (model != null) Screen.Prepare else Screen.Home
     }
 
     private fun invalidateResult() {
@@ -219,7 +253,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun slice() {
         val m = model ?: run { message = "Nejdřív importuj model."; return }
         if (!engineAvailable) { message = "Slicovací jádro není k dispozici."; return }
-        if (!m.fits) message = "Pozor: model přesahuje tiskovou plochu 220 × 220 × 245 mm."
+        if (!m.fits) message = "Pozor: model přesahuje tiskovou plochu ${printer.sizeLabel}."
         sliceJob?.cancel()
         screen = Screen.Slicing
         sliceProgress = 0
@@ -229,7 +263,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val ini = File(ctx.cacheDir, "profile.ini")
             val base = safeBaseName(m.name)
             val out = File(gcodeDir, "${base}_${settings.material.label}_${"%.2f".format(java.util.Locale.US, settings.layerHeight)}mm.gcode")
-            withContext(Dispatchers.IO) { ini.writeText(buildIni(settings)) }
+            withContext(Dispatchers.IO) { ini.writeText(buildIni(settings, printer)) }
 
             val poller = launch {
                 while (isActive) {
@@ -299,18 +333,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return Intent.createChooser(send, "Sdílet G-code")
-    }
-
-    fun sendToPrinter(startPrint: Boolean) {
-        val r = result ?: return
-        val host = settings.printerHost
-        if (host.isBlank()) { message = "Nejdřív zadej IP adresu tiskárny."; return }
-        viewModelScope.launch {
-            busy = "Odesílám do tiskárny…"
-            val err = withContext(Dispatchers.IO) { Moonraker.upload(host, r.gcode, startPrint) }
-            busy = null
-            message = err ?: if (startPrint) "Odesláno, tisk se spouští." else "Odesláno do tiskárny."
-        }
     }
 
     // ---- helpers ------------------------------------------------------------------------------

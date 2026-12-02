@@ -18,7 +18,7 @@ object NativeSlicer {
 
     @JvmStatic external fun nativeVersion(): String
     @JvmStatic external fun nativeInit(dataDir: String, tempDir: String, resourcesDir: String)
-    @JvmStatic external fun nativeSetBed(sizeX: Double, sizeY: Double, maxHeight: Double)
+    @JvmStatic external fun nativeSetBed(minX: Double, minY: Double, maxX: Double, maxY: Double, maxHeight: Double)
     @JvmStatic external fun nativeLoadModel(path: String): String
     @JvmStatic external fun nativeSetTransform(scale: Double, rotX: Double, rotY: Double, rotZ: Double): String
     @JvmStatic external fun nativeGetMesh(): FloatArray

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -12,12 +13,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import cz.keslicer.gcode.Toolpaths
-import cz.keslicer.profile.EnderV3KE
+import cz.keslicer.render.BedSpec
 import cz.keslicer.render.SceneRenderer
 import cz.keslicer.render.SceneView
 
 @Composable
 fun Scene3D(
+    bed: BedSpec,
+    bedKey: String,
     mesh: FloatArray?,
     meshVersion: Int,
     modifier: Modifier = Modifier,
@@ -27,9 +30,9 @@ fun Scene3D(
     maxLayer: Int = Int.MAX_VALUE,
     singleLayer: Boolean = false,
     outOfBed: Boolean = false,
-) {
+) = key(bedKey) {
     val context = LocalContext.current
-    val renderer = remember { SceneRenderer(EnderV3KE.BED_X.toFloat(), EnderV3KE.BED_Y.toFloat(), EnderV3KE.MAX_HEIGHT.toFloat()) }
+    val renderer = remember { SceneRenderer(bed) }
     val view = remember { SceneView(context, renderer) }
 
     val lifecycleOwner = LocalLifecycleOwner.current

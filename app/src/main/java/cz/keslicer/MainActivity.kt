@@ -53,6 +53,7 @@ import cz.keslicer.ui.ExportScreen
 import cz.keslicer.ui.HomeScreen
 import cz.keslicer.ui.PrepareScreen
 import cz.keslicer.ui.PreviewScreen
+import cz.keslicer.ui.PrintersScreen
 import cz.keslicer.ui.SettingsScreen
 import cz.keslicer.ui.SlicingScreen
 import cz.keslicer.ui.theme.C
@@ -85,6 +86,7 @@ fun App(vm: AppViewModel) {
     BackHandler(enabled = vm.screen != Screen.Home && vm.screen != Screen.Slicing) {
         vm.screen = when (vm.screen) {
             Screen.Settings -> Screen.Prepare
+            Screen.Printers -> Screen.Home
             Screen.Export -> Screen.Preview
             Screen.Preview -> Screen.Prepare
             else -> Screen.Home
@@ -97,6 +99,7 @@ fun App(vm: AppViewModel) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (vm.screen) {
                     Screen.Home -> HomeScreen(vm)
+                    Screen.Printers -> PrintersScreen(vm)
                     Screen.Prepare -> PrepareScreen(vm)
                     Screen.Settings -> SettingsScreen(vm)
                     Screen.Slicing -> SlicingScreen(vm)
@@ -124,17 +127,21 @@ fun App(vm: AppViewModel) {
 private fun TopBar(vm: AppViewModel) {
     val title = when (vm.screen) {
         Screen.Home -> "Projekty"
+        Screen.Printers -> "Výběr tiskárny"
         Screen.Prepare -> "Příprava"
         Screen.Settings -> "Nastavení tisku"
         Screen.Slicing -> "Slicování"
         Screen.Preview -> "Náhled vrstev"
         Screen.Export -> "Export G-code"
     }
-    val subtitle = if (vm.screen == Screen.Home) "Creality Ender 3 V3 KE" else vm.model?.name ?: "Creality Ender 3 V3 KE"
+    val subtitle = when (vm.screen) {
+        Screen.Home, Screen.Printers -> vm.printer.name
+        else -> listOfNotNull(vm.model?.name, vm.printer.shortName).joinToString(" · ")
+    }
     Column {
         Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (vm.screen == Screen.Settings) {
-                IconButton(onClick = { vm.screen = Screen.Prepare }) {
+            if (vm.screen == Screen.Settings || vm.screen == Screen.Printers) {
+                IconButton(onClick = { vm.screen = if (vm.screen == Screen.Settings) Screen.Prepare else Screen.Home }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zpět", tint = C.Text)
                 }
             } else Spacer(Modifier.width(8.dp))
@@ -157,7 +164,7 @@ private fun TopBar(vm: AppViewModel) {
 @Composable
 private fun BottomNav(vm: AppViewModel) {
     NavigationBar(containerColor = C.Viewport, windowInsets = WindowInsets(0, 0, 0, 0)) {
-        NavItem(vm, Screen.Home, "Projekty", Icons.Filled.GridView, setOf(Screen.Home))
+        NavItem(vm, Screen.Home, "Projekty", Icons.Filled.GridView, setOf(Screen.Home, Screen.Printers))
         NavItem(vm, Screen.Prepare, "Příprava", Icons.Filled.ViewInAr, setOf(Screen.Prepare, Screen.Settings))
         NavItem(vm, Screen.Preview, "Náhled", Icons.Filled.Layers, setOf(Screen.Preview))
         NavItem(vm, Screen.Export, "Export", Icons.Filled.Download, setOf(Screen.Export))

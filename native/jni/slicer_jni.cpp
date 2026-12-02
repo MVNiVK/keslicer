@@ -47,8 +47,10 @@ struct Session
 
     double              scale { 1.0 };     // uniform scale factor
     Vec3d               rotation_deg { 0., 0., 0. };
-    double              bed_x { 220. };
-    double              bed_y { 220. };
+    double              bed_min_x { 0. };
+    double              bed_min_y { 0. };
+    double              bed_max_x { 220. };
+    double              bed_max_y { 220. };
     double              max_height { 240. };
 
     // Slicing progress, polled from Kotlin (status callbacks may come from TBB worker threads,
@@ -143,7 +145,7 @@ void rebuild_transformed_model(Session& s)
         }
         obj->invalidate_bounding_box();
     }
-    s.model.center_instances_around_point(Vec2d(s.bed_x * 0.5, s.bed_y * 0.5));
+    s.model.center_instances_around_point(Vec2d((s.bed_min_x + s.bed_max_x) * 0.5, (s.bed_min_y + s.bed_max_y) * 0.5));
 }
 
 std::string model_info_json(Session& s)
@@ -156,8 +158,8 @@ std::string model_info_json(Session& s)
             if (v->is_model_part())
                 triangles += v->mesh().its.indices.size() * obj->instances.size();
 
-    const bool fits = bb.min.x() >= -0.01 && bb.min.y() >= -0.01 &&
-                      bb.max.x() <= s.bed_x + 0.01 && bb.max.y() <= s.bed_y + 0.01 &&
+    const bool fits = bb.min.x() >= s.bed_min_x - 0.01 && bb.min.y() >= s.bed_min_y - 0.01 &&
+                      bb.max.x() <= s.bed_max_x + 0.01 && bb.max.y() <= s.bed_max_y + 0.01 &&
                       size.z() <= s.max_height + 0.01;
 
     std::ostringstream o;
@@ -205,12 +207,14 @@ Java_cz_keslicer_engine_NativeSlicer_nativeInit(JNIEnv* env, jclass, jstring jDa
 }
 
 JNIEXPORT void JNICALL
-Java_cz_keslicer_engine_NativeSlicer_nativeSetBed(JNIEnv*, jclass, jdouble sizeX, jdouble sizeY, jdouble maxHeight)
+Java_cz_keslicer_engine_NativeSlicer_nativeSetBed(JNIEnv*, jclass, jdouble minX, jdouble minY, jdouble maxX, jdouble maxY, jdouble maxHeight)
 {
     Session& s = session();
     std::lock_guard<std::mutex> lock(s.model_mutex);
-    s.bed_x = sizeX;
-    s.bed_y = sizeY;
+    s.bed_min_x = minX;
+    s.bed_min_y = minY;
+    s.bed_max_x = maxX;
+    s.bed_max_y = maxY;
     s.max_height = maxHeight;
     if (s.loaded)
         rebuild_transformed_model(s);

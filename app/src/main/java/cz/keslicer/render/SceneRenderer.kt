@@ -1,7 +1,9 @@
 package cz.keslicer.render
 
+import android.graphics.Bitmap
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
+import android.opengl.GLUtils
 import android.opengl.Matrix
 import cz.keslicer.gcode.Toolpaths
 import java.nio.ByteBuffer
@@ -15,19 +17,31 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/** What the renderer needs to draw the print bed of the selected printer. */
+class BedSpec(
+    val minX: Float, val minY: Float, val maxX: Float, val maxY: Float,
+    /** Bed 3D model as a triangle soup (x,y,z per vertex), or null for a plain plate. */
+    val mesh: FloatArray?,
+    /** Bed texture (logo, markings), drawn over [textureRect] = minX, minY, maxX, maxY. */
+    val texture: Bitmap?,
+    val textureRect: FloatArray?,
+)
+
 /**
- * OpenGL ES 2.0 renderer: print bed, the model (triangle mesh) and the sliced toolpaths.
- * Slicer coordinates: millimeters, Z up, bed from (0,0) to (bedX,bedY).
+ * OpenGL ES 2.0 renderer: print bed of the selected printer, the model (triangle mesh) and the
+ * sliced toolpaths. Slicer coordinates: millimeters, Z up.
  */
-class SceneRenderer(private val bedX: Float, private val bedY: Float, private val maxZ: Float) : GLSurfaceView.Renderer {
+class SceneRenderer(private val bed: BedSpec) : GLSurfaceView.Renderer {
+    private val bedX = bed.maxX - bed.minX
+    private val bedY = bed.maxY - bed.minY
 
     // ---- camera (orbit around target) -----------------------------------------------------
     @Volatile var yaw = -35f          // degrees around Z
     @Volatile var pitch = 35f         // degrees above the bed
-    @Volatile var distance = 380f
-    @Volatile var targetX = bedX / 2
-    @Volatile var targetY = bedY / 2
-    @Volatile var targetZ = 20f
+    @Volatile var distance = maxOf(bedX, bedY) * 1.7f
+    @Volatile var targetX = (bed.minX + bed.maxX) / 2
+    @Volatile var targetY = (bed.minY + bed.maxY) / 2
+    @Volatile var targetZ = 10f
 
     // ---- scene content (set from the UI thread, uploaded on the GL thread) ----------------
     @Volatile private var pendingMesh: FloatArray? = null
@@ -50,6 +64,11 @@ class SceneRenderer(private val bedX: Float, private val bedY: Float, private va
     private var bedLinesVbo = 0
     private var bedLinesCount = 0
     private var bedPlateVbo = 0
+    private var bedMeshVbo = 0
+    private var bedMeshCount = 0
+    private var texProgram = 0
+    private var texId = 0
+    private var texQuadVbo = 0
 
     private val proj = FloatArray(16)
     private val view = FloatArray(16)
@@ -73,7 +92,7 @@ class SceneRenderer(private val bedX: Float, private val bedY: Float, private va
         targetZ = (minZ + maxZ2) / 2
         val dx = maxX - minX; val dy = maxY - minY; val dz = maxZ2 - minZ
         val r = sqrt(dx * dx + dy * dy + dz * dz) / 2
-        distance = max(120f, r * 3.2f)
+        distance = max(maxOf(bedX, bedY) * 0.6f, r * 3.2f)
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -81,9 +100,14 @@ class SceneRenderer(private val bedX: Float, private val bedY: Float, private va
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         meshProgram = program(MESH_VS, MESH_FS)
         lineProgram = program(LINE_VS, LINE_FS)
+        texProgram = program(TEX_VS, TEX_FS)
         // GL context was (re)created – old buffer ids are gone, reupload whatever we had.
         meshVbo = 0
         pathVbo = 0
+        bedMeshVbo = 0
+        bedMeshCount = 0
+        texId = 0
+        texQuadVbo = 0
         meshVertexCount = 0
         toolpaths = null
         buildBed()
@@ -102,7 +126,7 @@ class SceneRenderer(private val bedX: Float, private val bedY: Float, private va
 
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
 
-        Matrix.perspectiveM(proj, 0, 40f, aspect, 2f, 5000f)
+        Matrix.perspectiveM(proj, 0, 40f, aspect, 2f, 8000f)
         val p = Math.toRadians(pitch.toDouble())
         val yw = Math.toRadians(yaw.toDouble())
         val ex = targetX + (distance * cos(p) * sin(yw)).toFloat()
@@ -159,17 +183,17 @@ class SceneRenderer(private val bedX: Float, private val bedY: Float, private va
     }
 
     private fun buildBed() {
-        // Grid lines every 10 mm, outline brighter. Vertex: xyz + rgba bytes (same layout as toolpaths).
+        // Grid every 10 mm over the printable area (every 50 mm brighter). Vertex: xyz + rgba bytes.
         val lines = ArrayList<FloatArray>()
         var gx = 0f
-        while (gx <= bedX + 0.01f) { lines.add(floatArrayOf(gx, 0f, gx, bedY, if (gx % 50f == 0f) 1f else 0f)); gx += 10f }
+        while (gx <= bedX + 0.01f) { lines.add(floatArrayOf(bed.minX + gx, bed.minY, bed.minX + gx, bed.maxY, if (gx % 50f == 0f || gx >= bedX - 0.01f) 1f else 0f)); gx += 10f }
         var gy = 0f
-        while (gy <= bedY + 0.01f) { lines.add(floatArrayOf(0f, gy, bedX, gy, if (gy % 50f == 0f) 1f else 0f)); gy += 10f }
+        while (gy <= bedY + 0.01f) { lines.add(floatArrayOf(bed.minX, bed.minY + gy, bed.maxX, bed.minY + gy, if (gy % 50f == 0f || gy >= bedY - 0.01f) 1f else 0f)); gy += 10f }
         val bb = ByteBuffer.allocateDirect(lines.size * 2 * Toolpaths.BYTES_PER_VERTEX).order(ByteOrder.nativeOrder())
         for (l in lines) {
-            val c = if (l[4] > 0f) 0x4A5463 else 0x2A313B
+            val c = if (l[4] > 0f) 0x55606F else 0x323A45
             for (k in 0..1) {
-                bb.putFloat(l[k * 2]); bb.putFloat(l[k * 2 + 1]); bb.putFloat(0.02f)
+                bb.putFloat(l[k * 2]); bb.putFloat(l[k * 2 + 1]); bb.putFloat(0.03f)
                 bb.put(((c shr 16) and 0xFF).toByte()); bb.put(((c shr 8) and 0xFF).toByte()); bb.put((c and 0xFF).toByte()); bb.put(0xFF.toByte())
             }
         }
@@ -179,16 +203,72 @@ class SceneRenderer(private val bedX: Float, private val bedY: Float, private va
         GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, bb.capacity(), bb, GLES20.GL_STATIC_DRAW)
         bedLinesCount = lines.size * 2
 
+        // Plain plate under the printable area (used when the printer has no bed model).
+        val x0 = bed.minX; val y0 = bed.minY; val x1 = bed.maxX; val y1 = bed.maxY
         val plate = floatArrayOf(
-            0f, 0f, -0.1f, 0f, 0f, 1f, bedX, 0f, -0.1f, 0f, 0f, 1f, bedX, bedY, -0.1f, 0f, 0f, 1f,
-            0f, 0f, -0.1f, 0f, 0f, 1f, bedX, bedY, -0.1f, 0f, 0f, 1f, 0f, bedY, -0.1f, 0f, 0f, 1f,
+            x0, y0, -0.1f, 0f, 0f, 1f, x1, y0, -0.1f, 0f, 0f, 1f, x1, y1, -0.1f, 0f, 0f, 1f,
+            x0, y0, -0.1f, 0f, 0f, 1f, x1, y1, -0.1f, 0f, 0f, 1f, x0, y1, -0.1f, 0f, 0f, 1f,
         )
-        val pb = ByteBuffer.allocateDirect(plate.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-        pb.put(plate).position(0)
-        bedPlateVbo = genBuffer()
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, bedPlateVbo)
-        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, plate.size * 4, pb, GLES20.GL_STATIC_DRAW)
+        bedPlateVbo = uploadFloats(plate)
+
+        // Bed 3D model of the printer.
+        val m = bed.mesh
+        if (m != null && m.size >= 9) {
+            bedMeshVbo = uploadFloats(withNormals(m))
+            bedMeshCount = m.size / 3
+        }
+
+        // Texture quad (logo and markings of the bed).
+        val tex = bed.texture
+        val r = bed.textureRect
+        if (tex != null && r != null) {
+            val ids = IntArray(1)
+            GLES20.glGenTextures(1, ids, 0)
+            texId = ids[0]
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, tex, 0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            // image top = back of the bed (max Y)
+            val q = floatArrayOf(
+                r[0], r[1], 0.02f, 0f, 1f, r[2], r[1], 0.02f, 1f, 1f, r[2], r[3], 0.02f, 1f, 0f,
+                r[0], r[1], 0.02f, 0f, 1f, r[2], r[3], 0.02f, 1f, 0f, r[0], r[3], 0.02f, 0f, 0f,
+            )
+            texQuadVbo = uploadFloats(q)
+        }
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+    }
+
+    private fun uploadFloats(a: FloatArray): Int {
+        val fb = ByteBuffer.allocateDirect(a.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        fb.put(a).position(0)
+        val id = genBuffer()
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, id)
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, a.size * 4, fb, GLES20.GL_STATIC_DRAW)
+        return id
+    }
+
+    /** Triangle soup (xyz) -> interleaved xyz + flat normal. */
+    private fun withNormals(tri: FloatArray): FloatArray {
+        val n = tri.size / 9
+        val out = FloatArray(n * 18)
+        for (t in 0 until n) {
+            val o = t * 9
+            val ux = tri[o + 3] - tri[o]; val uy = tri[o + 4] - tri[o + 1]; val uz = tri[o + 5] - tri[o + 2]
+            val vx = tri[o + 6] - tri[o]; val vy = tri[o + 7] - tri[o + 1]; val vz = tri[o + 8] - tri[o + 2]
+            var nx = uy * vz - uz * vy; var ny = uz * vx - ux * vz; var nz = ux * vy - uy * vx
+            val len = sqrt(nx * nx + ny * ny + nz * nz)
+            if (len > 0f) { nx /= len; ny /= len; nz /= len }
+            for (k in 0 until 3) {
+                val d = t * 18 + k * 6
+                out[d] = tri[o + k * 3]; out[d + 1] = tri[o + k * 3 + 1]; out[d + 2] = tri[o + k * 3 + 2]
+                out[d + 3] = nx; out[d + 4] = ny; out[d + 5] = nz
+            }
+        }
+        return out
     }
 
     // ---- drawing ----------------------------------------------------------------------------
@@ -229,8 +309,33 @@ class SceneRenderer(private val bedX: Float, private val bedY: Float, private va
     }
 
     private fun drawBed() {
-        drawMeshBuffer(bedPlateVbo, 6, 0.105f, 0.13f, 0.16f, 1f)
+        if (bedMeshCount > 0) drawMeshBuffer(bedMeshVbo, bedMeshCount, 0.17f, 0.19f, 0.22f, 1f)
+        else drawMeshBuffer(bedPlateVbo, 6, 0.105f, 0.13f, 0.16f, 1f)
         drawLineBuffer(bedLinesVbo, 0, bedLinesCount, 1f)
+        if (texId != 0) {
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glDepthMask(false)
+            GLES20.glUseProgram(texProgram)
+            val aPos = GLES20.glGetAttribLocation(texProgram, "aPos")
+            val aUv = GLES20.glGetAttribLocation(texProgram, "aUv")
+            GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(texProgram, "uMVP"), 1, false, mvp, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(texProgram, "uTex"), 0)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, texQuadVbo)
+            GLES20.glEnableVertexAttribArray(aPos)
+            GLES20.glVertexAttribPointer(aPos, 3, GLES20.GL_FLOAT, false, 20, 0)
+            GLES20.glEnableVertexAttribArray(aUv)
+            GLES20.glVertexAttribPointer(aUv, 2, GLES20.GL_FLOAT, false, 20, 12)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+            GLES20.glDisableVertexAttribArray(aPos)
+            GLES20.glDisableVertexAttribArray(aUv)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            GLES20.glDepthMask(true)
+            GLES20.glDisable(GLES20.GL_BLEND)
+        }
     }
 
     private fun drawMesh(alpha: Float) {
@@ -305,6 +410,19 @@ class SceneRenderer(private val bedX: Float, private val bedY: Float, private va
                 float l = 0.3 + 0.62 * d1 + d2;
                 gl_FragColor = vec4(uColor.rgb * l, uColor.a);
             }
+        """
+        private const val TEX_VS = """
+            uniform mat4 uMVP;
+            attribute vec3 aPos;
+            attribute vec2 aUv;
+            varying vec2 vUv;
+            void main() { vUv = aUv; gl_Position = uMVP * vec4(aPos, 1.0); }
+        """
+        private const val TEX_FS = """
+            precision mediump float;
+            uniform sampler2D uTex;
+            varying vec2 vUv;
+            void main() { vec4 c = texture2D(uTex, vUv); gl_FragColor = vec4(c.rgb, c.a * 0.9); }
         """
         private const val LINE_VS = """
             uniform mat4 uMVP;

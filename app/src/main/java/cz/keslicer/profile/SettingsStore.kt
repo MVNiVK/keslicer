@@ -9,14 +9,15 @@ import java.io.File
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("keslicer", Context.MODE_PRIVATE)
 
-    fun load(): PrintSettings {
-        // Profile version 2 = values from the official Creality profile; older saved settings are reset.
+    /** Saved settings, or null on the first start (the caller applies the printer's presets then). */
+    fun load(): PrintSettings? {
+        // Profile version 3 = printer database from official vendor profiles; older saved settings are reset.
         if (prefs.getInt("profileVersion", 1) < PROFILE_VERSION) {
             prefs.edit().remove("settings").putInt("profileVersion", PROFILE_VERSION).apply()
-            return PrintSettings()
+            return null
         }
-        val json = prefs.getString("settings", null) ?: return PrintSettings()
-        return runCatching { fromJson(JSONObject(json)) }.getOrDefault(PrintSettings())
+        val json = prefs.getString("settings", null) ?: return null
+        return runCatching { fromJson(JSONObject(json)) }.getOrNull()
     }
 
     fun save(s: PrintSettings) {
@@ -64,7 +65,7 @@ class SettingsStore(context: Context) {
         put("bedFirst", s.bedFirst); put("bed", s.bed); put("fanMax", s.fanMax)
         put("retractLength", s.retractLength)
         put("ironing", s.ironing); put("spiralVase", s.spiralVase)
-        put("printerHost", s.printerHost); put("customOptions", s.customOptions)
+        put("printerId", s.printerId); put("customOptions", s.customOptions)
     }
 
     private fun fromJson(o: JSONObject): PrintSettings {
@@ -94,7 +95,7 @@ class SettingsStore(context: Context) {
             retractLength = o.optDouble("retractLength", d.retractLength),
             ironing = o.optBoolean("ironing", d.ironing),
             spiralVase = o.optBoolean("spiralVase", d.spiralVase),
-            printerHost = o.optString("printerHost", d.printerHost),
+            printerId = o.optString("printerId", d.printerId),
             customOptions = o.optString("customOptions", d.customOptions),
         )
     }
@@ -103,6 +104,6 @@ class SettingsStore(context: Context) {
         enumValues<E>().firstOrNull { it.name == name } ?: default
 }
 
-private const val PROFILE_VERSION = 2
+private const val PROFILE_VERSION = 3
 
 data class RecentProject(val name: String, val path: String, val time: Long, val summary: String)
