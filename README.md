@@ -50,7 +50,7 @@ které Creality a Bambu Lab dodávají do OrcaSliceru (`resources/profiles/Creal
   změně vrstvy (proměnné OrcaSliceru přeložené na proměnné PrusaSliceru),
 - výchozí tisk „0.20mm Standard“: rychlosti, zrychlení, šířky čar, počet stěn a vrstev,
 - materiály PLA, PETG, TPU, ABS, ASA z profilů výrobce (teploty, ventilátor, max. průtok, průtokový koeficient),
-- 3D model podložky, její textura s logem a obrázek tiskárny.
+- 3D model podložky (bez log a fotek výrobců – ty se s `--branding` dají vygenerovat jen pro vlastní použití).
 
 Start G-code všech tiskáren je ověřený parserem G-code ze samotného PrusaSliceru (`tools/validator`).
 Vynechané jsou Bambu Lab H2D, H2D Pro, H2C, X2D a A2L – jejich start G-code potřebuje proměnné pro více trysek,
@@ -66,7 +66,7 @@ git clone --depth 1 https://github.com/SoftFever/OrcaSlicer.git /tmp/orca
 python3 tools/gen_printers.py /tmp/orca/resources/profiles app/src/main/assets/printers --validator <cesta k validátoru>
 ```
 
-Potřebuje `rsvg-convert` a Python s knihovnou Pillow. Validátor (`tools/validator`) se překládá proti zdrojákům
+S `--branding` navíc potřebuje `rsvg-convert` a Python s knihovnou Pillow. Validátor (`tools/validator`) se překládá proti zdrojákům
 PrusaSliceru.
 
 ## Struktura projektu
@@ -96,8 +96,31 @@ scripts/
 Lokální sestavení na Linuxu: nastav `ANDROID_NDK_HOME`, spusť skripty ve složce `scripts/` v uvedeném
 pořadí a pak `./gradlew assembleRelease`.
 
+## Google Play
+
+Workflow kromě APK sestaví i **App Bundle (AAB)** pro Google Play (artefakt `KESlicer-GooglePlay-bundle`).
+Číslo verze roste s každým během (`versionCode = 100 + číslo běhu`).
+
+Podepisování: když jsou v repozitáři nastavená tajemství (Settings → Secrets and variables → Actions)
+
+| Název | Obsah |
+|---|---|
+| `PLAY_UPLOAD_KEYSTORE_BASE64` | nahrávací klíč (.jks) zakódovaný v Base64 |
+| `PLAY_UPLOAD_KEYSTORE_PASSWORD` | heslo ke klíči |
+| `PLAY_UPLOAD_KEY_ALIAS` | `upload` |
+
+podepíše se jím APK i AAB. Bez nich se použije dočasný ladicí klíč, se kterým Google Play balíček nepřijme.
+V Play Console zapni *Play App Signing* – Google pak aplikaci pro uživatele podepisuje vlastním klíčem a ztracený
+nahrávací klíč jde nechat vyměnit.
+
+Zásady ochrany osobních údajů: [PRIVACY.md](PRIVACY.md).
+
 ## Licence
 
 Projekt je pod licencí **GNU AGPL v3** (soubor `LICENSE`), stejně jako PrusaSlicer, jehož jádro používá.
 Pokud aplikaci komukoliv dáš nebo zveřejníš, musíš zpřístupnit i její zdrojový kód.
 PrusaSlicer © Prusa Research a přispěvatelé, <https://github.com/prusa3d/PrusaSlicer>.
+Profily tiskáren vycházejí z OrcaSliceru (AGPL v3), <https://github.com/SoftFever/OrcaSlicer>.
+
+KE Slicer je neoficiální aplikace, není spojená se společnostmi Creality ani Bambu Lab. Názvy tiskáren slouží
+jen k určení kompatibility a patří jejich vlastníkům.

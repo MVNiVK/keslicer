@@ -84,13 +84,38 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build APK
-        run: ./gradlew --no-daemon assembleRelease
+      - name: Prepare upload key (repository secrets)
+        env:
+          KEYSTORE_B64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "PLAY_UPLOAD_KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+            echo "Upload key found – APK and AAB are signed with it."
+          else
+            echo "::warning::Secret PLAY_UPLOAD_KEYSTORE_BASE64 is missing – signing with a temporary debug key (not usable for Google Play)."
+          fi
+
+      - name: Build APK and App Bundle
+        env:
+          PLAY_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+        run: ./gradlew --no-daemon assembleRelease bundleRelease
+
+      - name: Show signing certificate
+        run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/*.apk | grep -E "SHA-256|DN"
 
       - uses: actions/upload-artifact@v4
         with:
           name: KESlicer-release
           path: app/build/outputs/apk/release/*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KESlicer-GooglePlay-bundle
+          path: app/build/outputs/bundle/release/*.aab
 
       - name: Upload native build logs
         if: failure()

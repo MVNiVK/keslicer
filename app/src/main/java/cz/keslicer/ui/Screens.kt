@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -144,6 +145,9 @@ fun HomeScreen(vm: AppViewModel) {
         }
         SectionTitle("Vzhled")
         Segmented(ThemeMode.entries, vm.themeMode, { it.label }) { vm.setTheme(it) }
+
+        SectionTitle("O aplikaci")
+        AboutPanel()
     }
 }
 
@@ -505,6 +509,34 @@ fun ExportScreen(vm: AppViewModel) {
 }
 
 // =============================================================================================
+
+const val SOURCE_URL = "https://github.com/MVNiVK/keslicer"
+const val PRIVACY_URL = "https://github.com/MVNiVK/keslicer/blob/main/PRIVACY.md"
+
+@Composable
+fun AboutPanel() {
+    val context = LocalContext.current
+    val uri = LocalUriHandler.current
+    val version = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
+    }
+    Panel {
+        Text("KE Slicer $version", fontWeight = FontWeight.SemiBold)
+        Text(
+            "Neoficiální aplikace. Není spojená se společnostmi Creality ani Bambu Lab, jejich názvy tiskáren slouží jen k určení, pro kterou tiskárnu je G-code.",
+            fontSize = 12.sp, color = C.Muted,
+        )
+        Text(
+            "Slicovací jádro: PrusaSlicer © Prusa Research a přispěvatelé. Profily tiskáren vycházejí z profilů výrobců v OrcaSliceru. Aplikace i obě převzaté části jsou pod licencí GNU AGPL v3.",
+            fontSize = 12.sp, color = C.Muted,
+        )
+        Text("Aplikace nic neodesílá a nepotřebuje internet.", fontSize = 12.sp, color = C.Muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { uri.openUri(SOURCE_URL) }) { Text("Zdrojový kód", color = C.AccentText) }
+            TextButton(onClick = { uri.openUri(PRIVACY_URL) }) { Text("Ochrana soukromí", color = C.AccentText) }
+        }
+    }
+}
 
 @Composable
 fun EmptyState(text: String, action: String, onAction: () -> Unit) {

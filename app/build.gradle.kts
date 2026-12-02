@@ -4,25 +4,44 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// CI passes the GitHub run number, so every build has a higher version code (required by Google Play).
+val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+
+// Upload key for Google Play, provided by CI from repository secrets (see README). When it is present,
+// both the APK and the bundle are signed with it, so every build has the same, stable signature.
+val playKeystore = System.getenv("PLAY_UPLOAD_KEYSTORE_FILE")
+val usePlaySigning = playKeystore != null && file(playKeystore).exists()
+
 android {
     namespace = "cz.keslicer"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "cz.keslicer"
         minSdk = 28
-        targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        targetSdk = 36
+        versionCode = 100 + buildNumber
+        versionName = "0.2.$buildNumber"
         ndk { abiFilters += listOf("arm64-v8a") }
+    }
+
+    signingConfigs {
+        if (usePlaySigning) {
+            create("play") {
+                storeFile = file(playKeystore!!)
+                storePassword = System.getenv("PLAY_UPLOAD_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("PLAY_UPLOAD_KEY_ALIAS") ?: "upload"
+                keyPassword = System.getenv("PLAY_UPLOAD_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so that the APK from CI can be installed directly.
-            signingConfig = signingConfigs.getByName("debug")
+            // Upload key from repository secrets; without it the (per-machine) debug key.
+            signingConfig = if (usePlaySigning) signingConfigs.getByName("play") else signingConfigs.getByName("debug")
         }
     }
 

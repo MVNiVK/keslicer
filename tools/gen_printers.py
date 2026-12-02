@@ -13,7 +13,10 @@ OrcaSlicer placeholders in the G-code are translated to PrusaSlicer ones. With -
 G-code of every printer is checked by PrusaSlicer's own PlaceholderParser; printers that fail
 are left out and listed.
 
-usage: gen_printers.py <OrcaSlicer/resources/profiles> <output dir> [--validator path]
+usage: gen_printers.py <OrcaSlicer/resources/profiles> <output dir> [--validator path] [--branding]
+
+Without --branding the vendors' bed textures (logos) and printer photos are left out – the build
+published on Google Play must not carry other companies' trademarks.
 """
 import glob
 import json
@@ -450,6 +453,7 @@ def main():
         sys.exit(1)
     root, out = sys.argv[1], sys.argv[2]
     validator = sys.argv[sys.argv.index("--validator") + 1] if "--validator" in sys.argv else None
+    branding = "--branding" in sys.argv
     P = Profiles(root)
 
     # filament profiles per printer
@@ -466,7 +470,8 @@ def main():
     if os.path.exists(out):
         shutil.rmtree(out)
     os.makedirs(f"{out}/beds")
-    os.makedirs(f"{out}/covers")
+    if "--branding" in sys.argv:
+        os.makedirs(f"{out}/covers")
 
     printers, skipped = [], []
     tmp = tempfile.mkdtemp()
@@ -501,7 +506,7 @@ def main():
             bbox = write_bed_mesh(f"{vdir}/{bm}", f"{out}/beds/{fn}", p["bedMin"], p["bedMax"])
             p["bedModel"] = f"beds/{fn}"
             p["bedModelBox"] = [round(x, 2) for x in bbox]
-        if bt and os.path.exists(f"{vdir}/{bt}"):
+        if branding and bt and os.path.exists(f"{vdir}/{bt}"):
             png = os.path.splitext(bt)[0] + ".png"
             if not os.path.exists(f"{out}/beds/{png}"):
                 rasterize_svg(f"{vdir}/{bt}", f"{out}/beds/{png}")
@@ -514,7 +519,7 @@ def main():
             else:
                 p["bedTextureRect"] = p["bedModelBox"]
         cover = f"{vdir}/{p['model']}_cover.png"
-        if os.path.exists(cover):
+        if branding and os.path.exists(cover):
             fn = f"{p['id']}.png"
             small_png(cover, f"{out}/covers/{fn}")
             p["cover"] = f"covers/{fn}"
