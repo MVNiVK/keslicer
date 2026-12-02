@@ -30,6 +30,7 @@ fun Scene3D(
     maxLayer: Int = Int.MAX_VALUE,
     singleLayer: Boolean = false,
     outOfBed: Boolean = false,
+    light: Boolean = false,
 ) = key(bedKey) {
     val context = LocalContext.current
     val renderer = remember { SceneRenderer(bed) }
@@ -77,6 +78,7 @@ fun Scene3D(
         renderer.maxLayer = maxLayer
         renderer.singleLayer = singleLayer
         renderer.meshOutOfBed = outOfBed
+        renderer.light = light
         view.requestRender()
     }
 

@@ -119,7 +119,7 @@ fun LabeledSlider(
     Column {
         Row(Modifier.fillMaxWidth()) {
             Text(label, color = C.TextDim, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Text(valueText, color = C.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(valueText, color = C.AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
         Slider(
             value = value, onValueChange = onChange, valueRange = range, steps = steps,
@@ -148,7 +148,7 @@ fun Stepper(title: String, value: Int, range: IntRange, suffix: String = "", onC
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, fontSize = 15.sp, color = C.Text, modifier = Modifier.weight(1f))
         IconButton(onClick = { if (value > range.first) onChange(value - 1) }) { Icon(Icons.Filled.Remove, "Méně", tint = C.TextDim) }
-        Text("$value$suffix", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = C.Accent, modifier = Modifier.width(56.dp), textAlign = TextAlign.Center)
+        Text("$value$suffix", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = C.AccentText, modifier = Modifier.width(56.dp), textAlign = TextAlign.Center)
         IconButton(onClick = { if (value < range.last) onChange(value + 1) }) { Icon(Icons.Filled.Add, "Více", tint = C.TextDim) }
     }
 }

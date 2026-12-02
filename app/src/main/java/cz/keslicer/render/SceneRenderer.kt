@@ -54,6 +54,8 @@ class SceneRenderer(private val bed: BedSpec) : GLSurfaceView.Renderer {
     @Volatile var singleLayer = false
     @Volatile var meshColor = floatArrayOf(0.62f, 0.66f, 0.72f)
     @Volatile var meshOutOfBed = false
+    /** Light UI theme: light background and plate. */
+    @Volatile var light = false
 
     private var meshProgram = 0
     private var lineProgram = 0
@@ -124,6 +126,7 @@ class SceneRenderer(private val bed: BedSpec) : GLSurfaceView.Renderer {
         if (meshDirty) uploadMesh()
         if (toolpathsDirty) uploadToolpaths()
 
+        if (light) GLES20.glClearColor(0.89f, 0.906f, 0.925f, 1f) else GLES20.glClearColor(0.071f, 0.086f, 0.106f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
 
         Matrix.perspectiveM(proj, 0, 40f, aspect, 2f, 8000f)
@@ -309,9 +312,14 @@ class SceneRenderer(private val bed: BedSpec) : GLSurfaceView.Renderer {
     }
 
     private fun drawBed() {
-        if (bedMeshCount > 0) drawMeshBuffer(bedMeshVbo, bedMeshCount, 0.17f, 0.19f, 0.22f, 1f)
-        else drawMeshBuffer(bedPlateVbo, 6, 0.105f, 0.13f, 0.16f, 1f)
-        drawLineBuffer(bedLinesVbo, 0, bedLinesCount, 1f)
+        if (bedMeshCount > 0) {
+            if (light) drawMeshBuffer(bedMeshVbo, bedMeshCount, 0.74f, 0.76f, 0.79f, 1f)
+            else drawMeshBuffer(bedMeshVbo, bedMeshCount, 0.17f, 0.19f, 0.22f, 1f)
+        } else {
+            if (light) drawMeshBuffer(bedPlateVbo, 6, 0.80f, 0.82f, 0.85f, 1f)
+            else drawMeshBuffer(bedPlateVbo, 6, 0.105f, 0.13f, 0.16f, 1f)
+        }
+        drawLineBuffer(bedLinesVbo, 0, bedLinesCount, if (light) 0.75f else 1f)
         if (texId != 0) {
             GLES20.glEnable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
@@ -339,7 +347,7 @@ class SceneRenderer(private val bed: BedSpec) : GLSurfaceView.Renderer {
     }
 
     private fun drawMesh(alpha: Float) {
-        val c = if (meshOutOfBed) floatArrayOf(0.85f, 0.35f, 0.3f) else meshColor
+        val c = if (meshOutOfBed) floatArrayOf(0.85f, 0.35f, 0.3f) else if (light) floatArrayOf(0.42f, 0.47f, 0.55f) else meshColor
         if (alpha < 1f) {
             GLES20.glEnable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)

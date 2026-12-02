@@ -4,10 +4,12 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +60,7 @@ import cz.keslicer.ui.SettingsScreen
 import cz.keslicer.ui.SlicingScreen
 import cz.keslicer.ui.theme.C
 import cz.keslicer.ui.theme.KETheme
+import cz.keslicer.ui.theme.ThemeMode
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -66,7 +69,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) vm.handleIntent(intent)
-        setContent { KETheme { App(vm) } }
+        setContent {
+            val dark = when (vm.themeMode) {
+                ThemeMode.System -> isSystemInDarkTheme()
+                ThemeMode.Light -> false
+                ThemeMode.Dark -> true
+            }
+            LaunchedEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            KETheme(vm.themeMode) { App(vm) }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -114,7 +129,7 @@ fun App(vm: AppViewModel) {
         if (busy != null) {
             Box(Modifier.fillMaxSize().background(C.Bg.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = C.Accent)
+                    CircularProgressIndicator(color = C.AccentText)
                     Spacer(Modifier.height(12.dp))
                     Text(busy, color = C.Text)
                 }
@@ -188,7 +203,7 @@ private fun androidx.compose.foundation.layout.RowScope.NavItem(
         icon = { Icon(icon, label) },
         label = { Text(label, fontSize = 11.sp) },
         colors = NavigationBarItemDefaults.colors(
-            selectedIconColor = C.Accent, selectedTextColor = C.Accent, indicatorColor = C.Surface2,
+            selectedIconColor = C.AccentText, selectedTextColor = C.AccentText, indicatorColor = C.Surface2,
             unselectedIconColor = C.Muted, unselectedTextColor = C.Muted,
         ),
     )

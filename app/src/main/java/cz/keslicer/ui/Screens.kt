@@ -72,6 +72,8 @@ import cz.keslicer.profile.SpeedProfile
 import cz.keslicer.profile.SupportStyle
 import cz.keslicer.profile.fmt
 import cz.keslicer.ui.theme.C
+import cz.keslicer.ui.theme.ThemeMode
+import cz.keslicer.ui.theme.ThemeState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -98,7 +100,7 @@ fun HomeScreen(vm: AppViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(Icons.Filled.FileUpload, null, tint = C.Accent, modifier = Modifier.size(36.dp))
+            Icon(Icons.Filled.FileUpload, null, tint = C.AccentText, modifier = Modifier.size(36.dp))
             Text("Importovat model", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text("STL · 3MF · OBJ · AMF", fontSize = 13.sp, color = C.Muted)
         }
@@ -125,7 +127,7 @@ fun HomeScreen(vm: AppViewModel) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(C.Surface2), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.ViewInAr, null, tint = C.Accent)
+                        Icon(Icons.Filled.ViewInAr, null, tint = C.AccentText)
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(p.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -140,6 +142,8 @@ fun HomeScreen(vm: AppViewModel) {
                 fontSize = 13.sp, color = C.Muted,
             )
         }
+        SectionTitle("Vzhled")
+        Segmented(ThemeMode.entries, vm.themeMode, { it.label }) { vm.setTheme(it) }
     }
 }
 
@@ -160,7 +164,7 @@ fun PrepareScreen(vm: AppViewModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().height(340.dp).background(C.Viewport)) {
-            Scene3D(vm.bedSpec(), vm.printer.id, vm.mesh, vm.meshVersion, Modifier.fillMaxSize(), outOfBed = !m.fits)
+            Scene3D(vm.bedSpec(), vm.printer.id, vm.mesh, vm.meshVersion, Modifier.fillMaxSize(), outOfBed = !m.fits, light = !ThemeState.dark)
             Text(
                 "%.1f × %.1f × %.1f mm".format(Locale("cs", "CZ"), m.sizeX, m.sizeY, m.sizeZ),
                 fontSize = 12.sp, color = C.TextDim,
@@ -212,7 +216,7 @@ fun PrepareScreen(vm: AppViewModel) {
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Profil tisku", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { vm.screen = Screen.Settings }) { Text("Upravit", color = C.Accent, fontWeight = FontWeight.SemiBold) }
+                    TextButton(onClick = { vm.screen = Screen.Settings }) { Text("Upravit", color = C.AccentText, fontWeight = FontWeight.SemiBold) }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     vm.settings.summaryChips.forEach { Chip(it) }
@@ -354,12 +358,12 @@ fun SlicingScreen(vm: AppViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("${vm.sliceProgress} %", fontSize = 56.sp, fontWeight = FontWeight.Bold, color = C.Accent)
+        Text("${vm.sliceProgress} %", fontSize = 56.sp, fontWeight = FontWeight.Bold, color = C.AccentText)
         Spacer(Modifier.height(18.dp))
         LinearProgressIndicator(
             progress = { vm.sliceProgress / 100f },
             modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)),
-            color = C.Accent, trackColor = C.Surface2,
+            color = C.AccentText, trackColor = C.Surface2,
         )
         Spacer(Modifier.height(18.dp))
         Text(vm.sliceStatus, fontSize = 15.sp, color = C.TextDim, textAlign = TextAlign.Center)
@@ -392,7 +396,7 @@ fun PreviewScreen(vm: AppViewModel) {
             Scene3D(
                 vm.bedSpec(), vm.printer.id, vm.mesh, vm.meshVersion, Modifier.fillMaxSize(),
                 toolpaths = tp, showToolpaths = true, showMesh = false,
-                maxLayer = (layer - 1).coerceAtLeast(0), singleLayer = single,
+                maxLayer = (layer - 1).coerceAtLeast(0), singleLayer = single, light = !ThemeState.dark,
             )
         }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -432,7 +436,7 @@ fun PreviewScreen(vm: AppViewModel) {
             if (r.warnings.isNotEmpty()) {
                 Panel {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Warning, null, tint = C.Accent, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Warning, null, tint = C.AccentText, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Upozornění", fontWeight = FontWeight.SemiBold)
                     }
@@ -473,7 +477,7 @@ fun ExportScreen(vm: AppViewModel) {
                 Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(C.AccentSoft)
                     .border(1.dp, C.Accent, RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center,
-            ) { Text("GCODE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = C.Accent) }
+            ) { Text("GCODE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = C.AccentText) }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(r.gcode.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Text(

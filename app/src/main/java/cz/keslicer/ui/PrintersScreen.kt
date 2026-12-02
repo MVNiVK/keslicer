@@ -116,7 +116,7 @@ fun PrinterCard(vm: AppViewModel, p: PrinterProfile, selected: Boolean, onClick:
             Text("${p.sizeLabel} · ${p.firmwareLabel}", fontSize = 12.sp, color = C.Muted)
             Text("Materiály: ${p.materials.keys.joinToString(", ") { it.label }}", fontSize = 12.sp, color = C.Muted)
         }
-        if (selected) Icon(Icons.Filled.CheckCircle, "Vybráno", tint = C.Accent)
+        if (selected) Icon(Icons.Filled.CheckCircle, "Vybráno", tint = C.AccentText)
         else Icon(Icons.Filled.ChevronRight, null, tint = C.Muted)
     }
 }

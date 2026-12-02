@@ -9,7 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "cz.keslicer2"
+        applicationId = "cz.keslicer"
         minSdk = 28
         targetSdk = 35
         versionCode = 1

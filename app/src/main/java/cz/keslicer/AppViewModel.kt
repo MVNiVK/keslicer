@@ -15,6 +15,7 @@ import cz.keslicer.engine.NativeSlicer
 import cz.keslicer.gcode.Toolpaths
 import cz.keslicer.profile.Material
 import cz.keslicer.render.BedSpec
+import cz.keslicer.ui.theme.ThemeMode
 import cz.keslicer.profile.PrinterProfile
 import cz.keslicer.profile.PrinterRepository
 import cz.keslicer.profile.PrintSettings
@@ -90,6 +91,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var toolpaths by mutableStateOf<Toolpaths?>(null)
         private set
     var message by mutableStateOf<String?>(null)
+    var themeMode by mutableStateOf(ThemeMode.entries.firstOrNull { it.name == store.loadTheme() } ?: ThemeMode.Dark)
+        private set
+
+    fun setTheme(mode: ThemeMode) {
+        themeMode = mode
+        store.saveTheme(mode.name)
+    }
 
     val engineAvailable = NativeSlicer.available
     val engineError = NativeSlicer.loadError

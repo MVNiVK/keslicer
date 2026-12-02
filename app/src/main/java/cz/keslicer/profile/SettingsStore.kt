@@ -24,6 +24,9 @@ class SettingsStore(context: Context) {
         prefs.edit().putString("settings", toJson(s).toString()).apply()
     }
 
+    fun loadTheme(): String? = prefs.getString("theme", null)
+    fun saveTheme(name: String) = prefs.edit().putString("theme", name).apply()
+
     fun recent(): List<RecentProject> {
         val json = prefs.getString("recent", null) ?: return emptyList()
         return runCatching {
